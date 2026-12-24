@@ -1,0 +1,33 @@
+{
+    "id": "kwinSupport",
+    "name": "KWin Support",
+    "description": "KWin workspaces, windows and launcher support for Dux on KDE Plasma Wayland",
+    "version": "1.0.0",
+    "license": "MIT",
+    "author": "kanokid",
+    "icon": "desktop_windows",
+    "type": "composite",
+    "capabilities": [
+        "daemon",
+        "dankbar-widget",
+        "launcher",
+        "compositor-kwin"
+    ],
+    "components": {
+        "daemon": "./KWinDaemon.qml",
+        "widget": "./KWinBarWidget.qml",
+        "launcher": "./KWinLauncher.qml"
+    },
+    "trigger": "!",
+    "settings": "./KWinSettings.qml",
+    "startupCheck": "./KWinStartupCheck.qml",
+    "requires_dms": ">=2.0.0",
+    "dependencies": [
+        "python3"
+    ],
+    "permissions": [
+        "settings_read",
+        "settings_write",
+        "process"
+    ]
+}
