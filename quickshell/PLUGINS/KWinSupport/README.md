@@ -23,25 +23,11 @@ patching the shell core. It works on stock DMS installations.
 
 ## Install
 
-No compilation is required. Pick either method:
-
-```sh
-# Run from the root of the Dux checkout
-./quickshell/PLUGINS/KWinSupport/install.sh
-```
-
-The installer copies the plugin to `~/.config/dms/plugins/kwinSupport` (or
-`$XDG_CONFIG_HOME/dms/plugins/kwinSupport`). To copy it by hand instead:
-
-```sh
-mkdir -p ~/.config/dms/plugins
-rm -rf ~/.config/dms/plugins/kwinSupport
-cp -R quickshell/PLUGINS/KWinSupport ~/.config/dms/plugins/kwinSupport
-```
-
-Then restart DMS if it is already running and enable **KWin Support** in
-**Settings → Plugins**. The startup check verifies that KWin is running and
-`python3` is available on `PATH`.
+Copy the `KWinSupport` folder into your DMS user plugins directory,
+`~/.config/dms/plugins/` (or `$XDG_CONFIG_HOME/dms/plugins/`), then enable
+**KWin Support** in **Settings → Plugins**. No compilation or extra packages are
+needed; the startup check verifies that KWin is running and `python3` is
+available on `PATH`.
 
 ### Use it in the bar
 
