@@ -52,6 +52,8 @@ Singleton {
     property string _exitError: ""
     property int _restartDelay: 1000
     property double _processStartedAt: 0
+    property bool _awaitingFirstState: false
+    property int _startupPollAttempts: 0
 
     readonly property bool bridgeRunning: bridgeProcess.running
     readonly property bool bridgeReady: bridgeRunning && snapshot.bridge.scriptLoaded && snapshot.bridge.pid > 0 && Number(bridgeProcess.processId) === snapshot.bridge.pid
@@ -99,12 +101,27 @@ Singleton {
         printErrors: false
 
         onFileChanged: reload()
-        onLoaded: root._ingestState(text())
+        onLoaded: {
+            root._awaitingFirstState = false;
+            root._ingestState(text());
+        }
         onLoadFailed: err => {
             if (err !== FileViewError.FileNotFound)
                 root.log.debug("state file load failed:", err);
-            if (err === FileViewError.FileNotFound)
+            if (err === FileViewError.FileNotFound && (root._lastStateText !== "" || root.snapshot.bridge.pid > 0))
                 root._clearSnapshot();
+        }
+    }
+
+    // The bridge creates the state directory, which may not exist when the watcher is first set up.
+    Timer {
+        id: startupStateTimer
+        interval: 25
+        repeat: true
+        running: root._wanted && root.bridgeRunning && root._awaitingFirstState && root._startupPollAttempts < 60
+        onTriggered: {
+            root._startupPollAttempts++;
+            stateFile.reload();
         }
     }
 
@@ -128,6 +145,8 @@ Singleton {
             if (running) {
                 root._processStartedAt = Date.now();
                 root._exitError = "";
+                if (root._awaitingFirstState)
+                    stateFile.reload();
                 return;
             }
             // FailedToStart emits runningChanged without exited, so schedule the retry here.
@@ -169,6 +188,8 @@ Singleton {
 
     function stop() {
         _wanted = false;
+        _awaitingFirstState = false;
+        _startupPollAttempts = 0;
         restartTimer.stop();
         if (bridgeProcess.running)
             bridgeProcess.running = false;
@@ -196,6 +217,8 @@ Singleton {
         }
         bridgeError = "";
         _exitError = "";
+        _awaitingFirstState = true;
+        _startupPollAttempts = 0;
         bridgeProcess.command = ["python3", bridgeScriptPath, "daemon"];
         bridgeProcess.running = true;
         log.info("starting KWin bridge");
