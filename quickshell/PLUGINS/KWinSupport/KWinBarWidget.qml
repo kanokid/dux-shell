@@ -4,6 +4,7 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import qs.Modules.DBar
 import qs.Modules.Plugins
 import "KWinModel.js" as KWinModel
 
@@ -15,7 +16,6 @@ PluginComponent {
     property string variantId: ""
     property var variantData: null
     property bool editingBar: false
-    property string _hoveredDesktopId: ""
     property string _renamingId: ""
     property string _renameText: ""
 
@@ -24,7 +24,6 @@ PluginComponent {
             return variantData.mode;
         return pluginData.widgetMode || "workspaces";
     }
-    readonly property bool showWorkspaceNames: pluginData.showWorkspaceNames !== false
     readonly property string screenName: parentScreen ? parentScreen.name : ""
 
     readonly property var desktopList: {
@@ -58,10 +57,15 @@ PluginComponent {
     readonly property string focusedAppName: root.activeWindow ? appNameForWindow(root.activeWindow) : ""
     readonly property string focusedTitle: root.activeWindow ? windowDisplayTitle(root.activeWindow) : ""
 
-    readonly property real dotSize: Math.max(6, Math.round(root.widgetThickness * 0.24))
-    readonly property real pillHeight: Math.max(root.dotSize, Math.min(root.widgetThickness - 2, root.textSize + 8))
     readonly property real windowCellSize: Math.max(18, Math.min(root.widgetThickness - 2, root.iconSize + Theme.spacingXS * 2))
     readonly property real popoutRowHeight: 46
+
+    readonly property bool segmentedWorkspacePills: surfaceContext?.kind !== "dock" && BarMetrics.widgetStyle(barConfig) === "segments" && !(barConfig?.noBackground ?? false)
+    readonly property real workspacePillThickness: root.widgetThickness * 0.5
+    readonly property real workspacePillLength: root.widgetThickness * 0.7
+    readonly property real workspaceActivePillLength: root.widgetThickness * 1.05
+    readonly property real workspacePillSpacing: root.segmentedWorkspacePills ? BarMetrics.segmentGap : Theme.spacingS
+    readonly property color workspaceHoverColor: Theme.withAlpha(Theme.surfaceTextAlpha, Theme.surfaceTextAlpha.a < 1 ? Math.min(1, Theme.surfaceTextAlpha.a + Theme.stateLayerFocus) : 0.7)
 
     onModeChanged: {
         _renamingId = "";
@@ -156,14 +160,6 @@ PluginComponent {
         return KWinService.windowsOnDesktop(desktopId).length;
     }
 
-    function desktopLabel(desktop) {
-        if (!desktop)
-            return "";
-        if (root.showWorkspaceNames)
-            return desktop.name || String(desktop.number);
-        return String(desktop.number);
-    }
-
     function beginRename(desktop) {
         if (!desktop)
             return;
@@ -203,6 +199,78 @@ PluginComponent {
         }
     }
 
+    component WorkspacePill: BarPillSurface {
+        id: pill
+
+        property var entry: null
+        property bool placeholder: false
+        property int slot: 0
+        property int slotCount: 1
+
+        readonly property bool active: placeholder ? slot === 0 : (entry !== null && entry.active === true)
+        readonly property bool interactive: !placeholder && entry !== null && !!entry.id
+        readonly property bool hovered: pillHover.hovered && interactive
+        readonly property color targetColor: active ? Theme.primary : (hovered ? root.workspaceHoverColor : Theme.surfaceTextAlpha)
+        readonly property color displayColor: pillColor.value
+
+        width: root.isVertical ? root.workspacePillThickness : (active ? root.workspaceActivePillLength : root.workspacePillLength)
+        height: root.isVertical ? (active ? root.workspaceActivePillLength : root.workspacePillLength) : root.workspacePillThickness
+        thickness: Math.min(width, height)
+        style: BarMetrics.widgetStyle(root.barConfig)
+        vertical: root.isVertical
+        joinedStart: root.segmentedWorkspacePills && slot > 0 && !active
+        joinedEnd: root.segmentedWorkspacePills && slot < slotCount - 1 && !active
+        pressed: pillMouse.pressed && interactive
+        color: displayColor
+
+        DColorAnimation {
+            id: pillColor
+            to: pill.targetColor
+        }
+
+        Behavior on width {
+            enabled: !Theme.reduceMotion
+            NumberAnimation {
+                duration: Theme.expressiveDurations.expressiveFastSpatial
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
+            }
+        }
+
+        Behavior on height {
+            enabled: !Theme.reduceMotion
+            NumberAnimation {
+                duration: Theme.expressiveDurations.expressiveFastSpatial
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
+            }
+        }
+
+        HoverHandler {
+            id: pillHover
+            enabled: pill.interactive
+            cursorShape: Qt.PointingHandCursor
+        }
+
+        MouseArea {
+            id: pillMouse
+            anchors.fill: parent
+            enabled: pill.interactive
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: pill.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
+
+            onClicked: mouse => {
+                if (!pill.interactive)
+                    return;
+                if (mouse.button === Qt.RightButton) {
+                    root.triggerPopout();
+                    return;
+                }
+                KWinService.switchToDesktop(pill.entry.id, root.screenName);
+            }
+        }
+    }
+
     horizontalBarPill: root.mode === "focused" ? focusedHorizontalPill : (root.mode === "windows" ? windowsHorizontalPill : workspacesHorizontalPill)
     verticalBarPill: root.mode === "focused" ? focusedVerticalPill : (root.mode === "windows" ? windowsVerticalPill : workspacesVerticalPill)
 
@@ -210,68 +278,16 @@ PluginComponent {
         id: workspacesHorizontalPill
 
         Row {
-            spacing: Theme.spacingXS
-
-            DIcon {
-                visible: root.desktopList.length === 0
-                name: "desktop_windows"
-                size: root.iconSize
-                color: Theme.widgetIconColor
-                anchors.verticalCenter: parent.verticalCenter
-            }
+            spacing: root.workspacePillSpacing
 
             Repeater {
-                model: root.desktopList
+                model: root.desktopList.length > 0 ? root.desktopList.length : 3
 
-                delegate: Rectangle {
-                    id: desktopPill
-
-                    required property var modelData
-                    readonly property bool active: modelData.active === true
-                    readonly property bool hovered: root._hoveredDesktopId === modelData.id
-                    readonly property bool expanded: root.showWorkspaceNames || active || hovered
-                    readonly property string title: root.desktopLabel(modelData)
-                    readonly property real labelWidth: Math.min(desktopLabelText.implicitWidth, 96)
-
-                    width: expanded ? labelWidth + Theme.spacingM : root.dotSize
-                    height: root.pillHeight
-                    radius: Theme.fullRadius(width, height)
-                    clip: true
-                    color: active ? Theme.selectedContainer : Theme.withAlpha(Theme.onSurface, hovered ? 0.16 : 0.08)
-
-                    Behavior on width {
-                        enabled: !Theme.reduceMotion
-                        NumberAnimation {
-                            duration: Theme.shortDuration
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-
-                    StyledText {
-                        id: desktopLabelText
-                        anchors.centerIn: parent
-                        text: desktopPill.title
-                        visible: desktopPill.expanded
-                        opacity: desktopPill.expanded ? 1 : 0
-                        font.pixelSize: root.textSize
-                        font.weight: desktopPill.active ? Theme.fontWeightMedium : Font.Normal
-                        color: desktopPill.active ? Theme.onSelectedContainer : Theme.widgetTextColor
-                        maximumLineCount: 1
-                    }
-
-                    StateLayer {
-                        anchors.fill: parent
-                        cornerRadius: desktopPill.radius
-                        stateColor: desktopPill.active ? Theme.onSelectedContainer : Theme.surfaceText
-                        tooltipText: root.desktopDisplayName(desktopPill.modelData)
-                        onClicked: KWinService.switchToDesktop(desktopPill.modelData.id, root.screenName)
-                        onContainsMouseChanged: {
-                            if (containsMouse)
-                                root._hoveredDesktopId = desktopPill.modelData.id;
-                            else if (root._hoveredDesktopId === desktopPill.modelData.id)
-                                root._hoveredDesktopId = "";
-                        }
-                    }
+                WorkspacePill {
+                    entry: root.desktopList.length > 0 ? root.desktopList[index] : null
+                    placeholder: root.desktopList.length === 0
+                    slot: index
+                    slotCount: root.desktopList.length > 0 ? root.desktopList.length : 3
                 }
             }
         }
@@ -281,56 +297,16 @@ PluginComponent {
         id: workspacesVerticalPill
 
         Column {
-            spacing: Theme.spacingXXS
-
-            DIcon {
-                visible: root.desktopList.length === 0
-                name: "desktop_windows"
-                size: root.iconSize
-                color: Theme.widgetIconColor
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
+            spacing: root.workspacePillSpacing
 
             Repeater {
-                model: root.desktopList
+                model: root.desktopList.length > 0 ? root.desktopList.length : 3
 
-                delegate: Rectangle {
-                    id: desktopBadge
-
-                    required property var modelData
-                    readonly property bool active: modelData.active === true
-                    readonly property bool labeled: root.showWorkspaceNames || active
-                    readonly property real badgeSize: Math.max(root.dotSize + 4, root.textSize + 6)
-
-                    width: labeled ? badgeSize : root.dotSize
-                    height: width
-                    radius: Theme.fullRadius(width, height)
-                    color: active ? Theme.selectedContainer : Theme.withAlpha(Theme.onSurface, 0.08)
-
-                    Behavior on width {
-                        enabled: !Theme.reduceMotion
-                        NumberAnimation {
-                            duration: Theme.shortDuration
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-
-                    StyledText {
-                        anchors.centerIn: parent
-                        visible: desktopBadge.labeled
-                        text: String(desktopBadge.modelData.number)
-                        font.pixelSize: Math.min(root.textSize, desktopBadge.badgeSize - 4)
-                        font.weight: desktopBadge.active ? Theme.fontWeightMedium : Font.Normal
-                        color: desktopBadge.active ? Theme.onSelectedContainer : Theme.widgetTextColor
-                    }
-
-                    StateLayer {
-                        anchors.fill: parent
-                        cornerRadius: desktopBadge.radius
-                        stateColor: desktopBadge.active ? Theme.onSelectedContainer : Theme.surfaceText
-                        tooltipText: root.desktopDisplayName(desktopBadge.modelData)
-                        onClicked: KWinService.switchToDesktop(desktopBadge.modelData.id, root.screenName)
-                    }
+                WorkspacePill {
+                    entry: root.desktopList.length > 0 ? root.desktopList[index] : null
+                    placeholder: root.desktopList.length === 0
+                    slot: index
+                    slotCount: root.desktopList.length > 0 ? root.desktopList.length : 3
                 }
             }
         }

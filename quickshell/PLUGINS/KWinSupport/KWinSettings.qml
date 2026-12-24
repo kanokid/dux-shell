@@ -160,13 +160,6 @@ PluginSettings {
         defaultValue: "workspaces"
     }
 
-    ToggleSetting {
-        settingKey: "showWorkspaceNames"
-        label: I18n.trFor("kwinSupport", "Show workspace names")
-        description: I18n.trFor("kwinSupport", "Show desktop names in the workspace pill. When off, only the active workspace expands to its number.")
-        defaultValue: true
-    }
-
     StyledText {
         width: parent.width
         text: I18n.trFor("kwinSupport", "Widget variants")

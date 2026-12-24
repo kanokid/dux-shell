@@ -8,8 +8,9 @@ patching the shell core. It works on stock DMS installations.
 - Tracks KWin virtual desktops and windows through a KWin script and a small
   bundled Python bridge.
 - Adds a KWin-aware bar widget with three modes:
-  - **Workspaces** — desktop pills with click-to-switch, wheel scrolling, and a
-    popout to add, rename, remove, and inspect workspaces and their windows.
+  - **Workspaces** — stock-style desktop pills with click-to-switch and wheel
+    scrolling. Right-click a pill to open the popout for adding, renaming,
+    removing, and inspecting workspaces and their windows.
   - **Focused window** — shows the focused app and title; its popout lists open
     windows with focus, minimize/restore, and close actions.
   - **Running windows** — a row/column of running app icons. Left click
